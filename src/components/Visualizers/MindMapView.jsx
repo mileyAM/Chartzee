@@ -1,6 +1,6 @@
 // src/components/Visualizers/MindMapView.jsx
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Plus, Trash2, Edit3, Move, ZoomIn, ZoomOut, RotateCcw, Layout } from 'lucide-react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { Plus, Trash2, Edit3, ZoomIn, ZoomOut, RotateCcw, Layout } from 'lucide-react';
 import { layoutMindMap } from '../../utils/dataParser';
 
 export default function MindMapView({
@@ -8,16 +8,33 @@ export default function MindMapView({
   onChange,
   onRecordHistory,
   svgRef,
+  selectedNodeId: controlledSelectedNodeId,
+  onSelectNode,
   customWidth = 1100,
   customHeight = 700
 }) {
-  const [nodes, setNodes] = useState(mindMapData?.nodes || []);
-  const [edges, setEdges] = useState(mindMapData?.edges || []);
-  const [selectedNodeId, setSelectedNodeId] = useState(null);
+  const baseNodes = useMemo(() => mindMapData?.nodes || [], [mindMapData?.nodes]);
+  const edges = useMemo(() => mindMapData?.edges || [], [mindMapData?.edges]);
+
+  // Local overlay only during active drag so props stay source of truth without set-state-in-effect
+  const [dragNodes, setDragNodes] = useState(null);
+  const dragNodesRef = useRef(null);
+  const nodes = dragNodes ?? baseNodes;
+
+  const [internalSelectedNodeId, setInternalSelectedNodeId] = useState(null);
+  const selectedNodeId = controlledSelectedNodeId !== undefined ? controlledSelectedNodeId : internalSelectedNodeId;
+  const setSelectedNodeId = useCallback((id) => {
+    if (onSelectNode) {
+      onSelectNode(id);
+    } else {
+      setInternalSelectedNodeId(id);
+    }
+  }, [onSelectNode]);
+
   const [editingNodeId, setEditingNodeId] = useState(null);
   const [editLabel, setEditLabel] = useState('');
 
-  // Pan and zoom state
+  // Pan and zoom state (in SVG viewBox units)
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
@@ -27,22 +44,82 @@ export default function MindMapView({
   const [draggingNodeId, setDraggingNodeId] = useState(null);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
 
+  // SVG-to-container coordinate mapping for uniform preserveAspectRatio="xMidYMid meet"
+  const [svgMetrics, setSvgMetrics] = useState({
+    scale: 1,
+    originX: 0,
+    originY: 0
+  });
+
   const containerRef = useRef(null);
 
-  // Sync with prop updates
+  const measureSvg = useCallback(() => {
+    const containerEl = containerRef.current;
+    const svgEl = containerEl?.querySelector('svg.mindmap-svg');
+    if (!svgEl || !containerEl) return;
+
+    const svgRect = svgEl.getBoundingClientRect();
+    const containerRect = containerEl.getBoundingClientRect();
+    if (svgRect.width === 0 || svgRect.height === 0) return;
+
+    const scaleX = svgRect.width / customWidth;
+    const scaleY = svgRect.height / customHeight;
+    const scale = Math.min(scaleX, scaleY);
+    const padX = (svgRect.width - customWidth * scale) / 2;
+    const padY = (svgRect.height - customHeight * scale) / 2;
+
+    setSvgMetrics({
+      scale,
+      originX: (svgRect.left - containerRect.left) + padX,
+      originY: (svgRect.top - containerRect.top) + padY
+    });
+  }, [customWidth, customHeight]);
+
   useEffect(() => {
-    if (mindMapData?.nodes) {
-      setNodes(mindMapData.nodes);
+    const rafId = window.requestAnimationFrame(measureSvg);
+    window.addEventListener('resize', measureSvg);
+
+    let observer;
+    if (typeof ResizeObserver !== 'undefined' && containerRef.current) {
+      observer = new ResizeObserver(measureSvg);
+      observer.observe(containerRef.current);
+      const svgEl = containerRef.current.querySelector('svg.mindmap-svg');
+      if (svgEl) {
+        observer.observe(svgEl);
+      }
     }
-    if (mindMapData?.edges) {
-      setEdges(mindMapData.edges);
-    }
-  }, [mindMapData]);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', measureSvg);
+      if (observer) observer.disconnect();
+    };
+  }, [measureSvg]);
+
+  // Convert client mouse coordinates to SVG graph coordinates
+  const clientToGraphCoords = useCallback((clientX, clientY) => {
+    const containerEl = containerRef.current;
+    const svgEl = containerEl?.querySelector('svg.mindmap-svg');
+    if (!containerEl || !svgEl) return { x: 0, y: 0 };
+
+    const svgRect = svgEl.getBoundingClientRect();
+    const scaleX = svgRect.width / customWidth;
+    const scaleY = svgRect.height / customHeight;
+    const scale = Math.min(scaleX, scaleY) || 1;
+    const padX = (svgRect.width - customWidth * scale) / 2;
+    const padY = (svgRect.height - customHeight * scale) / 2;
+
+    const vbX = (clientX - svgRect.left - padX) / scale;
+    const vbY = (clientY - svgRect.top - padY) / scale;
+
+    return {
+      x: (vbX - pan.x) / zoom,
+      y: (vbY - pan.y) / zoom
+    };
+  }, [customWidth, customHeight, pan.x, pan.y, zoom]);
 
   // Propagate changes up
   const notifyChange = useCallback((newNodes, newEdges) => {
-    setNodes(newNodes);
-    setEdges(newEdges);
     if (onChange) {
       onChange({ nodes: newNodes, edges: newEdges });
     }
@@ -55,7 +132,8 @@ export default function MindMapView({
   const handleMouseDownCanvas = (e) => {
     if (e.target.tagName === 'svg' || e.target.classList.contains('canvas-bg')) {
       setIsPanning(true);
-      setPanStart({ x: e.clientX - pan.x, y: e.clientY - pan.y });
+      const scale = svgMetrics.scale || 1;
+      setPanStart({ x: e.clientX / scale - pan.x, y: e.clientY / scale - pan.y });
       setSelectedNodeId(null);
       setEditingNodeId(null);
     }
@@ -63,14 +141,12 @@ export default function MindMapView({
 
   const handleMouseMove = (e) => {
     if (isPanning) {
-      setPan({ x: e.clientX - panStart.x, y: e.clientY - panStart.y });
+      const scale = svgMetrics.scale || 1;
+      setPan({ x: e.clientX / scale - panStart.x, y: e.clientY / scale - panStart.y });
     } else if (draggingNodeId) {
-      // Calculate scaled coords
-      const rect = containerRef.current.getBoundingClientRect();
-      const mouseX = (e.clientX - rect.left - pan.x) / zoom;
-      const mouseY = (e.clientY - rect.top - pan.y) / zoom;
-
-      setNodes(prev => prev.map(n => {
+      const { x: mouseX, y: mouseY } = clientToGraphCoords(e.clientX, e.clientY);
+      const sourceNodes = dragNodesRef.current || baseNodes;
+      const updated = sourceNodes.map(n => {
         if (n.id === draggingNodeId) {
           return {
             ...n,
@@ -79,7 +155,9 @@ export default function MindMapView({
           };
         }
         return n;
-      }));
+      });
+      dragNodesRef.current = updated;
+      setDragNodes(updated);
     }
   };
 
@@ -88,8 +166,13 @@ export default function MindMapView({
       setIsPanning(false);
     }
     if (draggingNodeId) {
+      const latestNodes = dragNodesRef.current;
       setDraggingNodeId(null);
-      notifyChange(nodes, edges);
+      setDragNodes(null);
+      dragNodesRef.current = null;
+      if (latestNodes) {
+        notifyChange(latestNodes, edges);
+      }
     }
   };
 
@@ -104,11 +187,9 @@ export default function MindMapView({
     e.stopPropagation();
     setSelectedNodeId(node.id);
     setDraggingNodeId(node.id);
+    dragNodesRef.current = baseNodes;
 
-    const rect = containerRef.current.getBoundingClientRect();
-    const mouseX = (e.clientX - rect.left - pan.x) / zoom;
-    const mouseY = (e.clientY - rect.top - pan.y) / zoom;
-
+    const { x: mouseX, y: mouseY } = clientToGraphCoords(e.clientX, e.clientY);
     setDragOffset({
       x: mouseX - node.x,
       y: mouseY - node.y
@@ -150,7 +231,6 @@ export default function MindMapView({
   const handleAddSibling = (nodeId) => {
     const current = nodes.find(n => n.id === nodeId);
     if (!current || !current.parentId) {
-      // If root, add child instead
       handleAddChild(nodeId);
       return;
     }
@@ -239,14 +319,32 @@ export default function MindMapView({
     setZoom(1);
   };
 
-  const selectedNode = nodes.find(n => n.id === selectedNodeId);
+  const selectedNode = useMemo(
+    () => nodes.find(n => n.id === selectedNodeId) || null,
+    [nodes, selectedNodeId]
+  );
 
-  // Compute node map for quick lookup
-  const nodeMap = useRef({});
-  nodeMap.current = {};
-  nodes.forEach(n => {
-    nodeMap.current[n.id] = n;
-  });
+  // Compute node map via useMemo (no ref mutation during render)
+  const nodeMap = useMemo(() => {
+    const map = {};
+    nodes.forEach(n => {
+      map[n.id] = n;
+    });
+    return map;
+  }, [nodes]);
+
+  // Compute selected node flyout coordinates in container pixel space
+  const flyoutPosition = useMemo(() => {
+    if (!selectedNode) return null;
+    const isRoot = !selectedNode.parentId;
+    const nodeTopOffset = isRoot ? 34 : 30;
+    const vbX = selectedNode.x * zoom + pan.x;
+    const vbY = (selectedNode.y - nodeTopOffset) * zoom + pan.y;
+    return {
+      left: svgMetrics.originX + vbX * svgMetrics.scale,
+      top: svgMetrics.originY + vbY * svgMetrics.scale
+    };
+  }, [selectedNode, zoom, pan.x, pan.y, svgMetrics]);
 
   return (
     <div
@@ -300,6 +398,7 @@ export default function MindMapView({
       <svg
         ref={svgRef}
         viewBox={`0 0 ${customWidth} ${customHeight}`}
+        preserveAspectRatio="xMidYMid meet"
         className="mindmap-svg"
       >
         <defs>
@@ -312,7 +411,7 @@ export default function MindMapView({
         <g transform={`translate(${pan.x}, ${pan.y}) scale(${zoom})`}>
           {/* Background Grid Dots */}
           <pattern id="mindmap-dots" x="0" y="0" width="30" height="30" patternUnits="userSpaceOnUse">
-            <circle cx="15" cy="15" r="1.5" fill="rgba(255, 255, 255, 0.08)" />
+            <circle cx="15" cy="15" r="1.5" fill="var(--border-subtle, rgba(255, 255, 255, 0.08))" />
           </pattern>
           <rect
             className="canvas-bg"
@@ -325,12 +424,11 @@ export default function MindMapView({
 
           {/* Connected Curved Bezier Edges */}
           {edges.map(edge => {
-            const sourceNode = nodeMap.current[edge.source];
-            const targetNode = nodeMap.current[edge.target];
+            const sourceNode = nodeMap[edge.source];
+            const targetNode = nodeMap[edge.target];
             if (!sourceNode || !targetNode) return null;
 
             const dx = targetNode.x - sourceNode.x;
-            const dy = targetNode.y - sourceNode.y;
             const cp1X = sourceNode.x + dx * 0.45;
             const cp1Y = sourceNode.y;
             const cp2X = sourceNode.x + dx * 0.55;
@@ -356,6 +454,7 @@ export default function MindMapView({
           {nodes.map(node => {
             const isSelected = selectedNodeId === node.id;
             const isRoot = !node.parentId;
+            const hasNotes = Boolean(node.notes && String(node.notes).trim().length > 0);
             const nodeWidth = Math.max(120, Math.min(220, node.label.length * 9 + 36));
             const nodeHeight = isRoot ? 48 : 40;
             const halfW = nodeWidth / 2;
@@ -369,6 +468,7 @@ export default function MindMapView({
                 onMouseDown={(e) => handleNodeMouseDown(e, node)}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
+                  setSelectedNodeId(node.id);
                   setEditingNodeId(node.id);
                   setEditLabel(node.label);
                 }}
@@ -379,12 +479,26 @@ export default function MindMapView({
                   width={nodeWidth}
                   height={nodeHeight}
                   rx={nodeHeight / 2}
-                  fill={isRoot ? '#863bff' : 'var(--bg-surface-elevated, #1e293b)'}
+                  fill={isRoot ? '#863bff' : 'var(--bg-card, #1e293b)'}
                   stroke={isSelected ? '#00d2ff' : (node.color || 'var(--border-subtle, rgba(255,255,255,0.15))')}
                   strokeWidth={isSelected ? 2.5 : 1.5}
                   filter="url(#node-shadow)"
                   className="mindmap-node-rect"
                 />
+
+                {/* Subtle indicator dot when node has notes */}
+                {hasNotes && (
+                  <circle
+                    cx={nodeWidth - 14}
+                    cy={10}
+                    r={4}
+                    fill="var(--brand-cyan, #00D9EE)"
+                    stroke={isRoot ? '#863bff' : 'var(--bg-card, #1e293b)'}
+                    strokeWidth={1.5}
+                  >
+                    <title>Has notes</title>
+                  </circle>
+                )}
 
                 {/* Node Label Text */}
                 {editingNodeId !== node.id ? (
@@ -392,7 +506,7 @@ export default function MindMapView({
                     x={halfW}
                     y={halfH + 5}
                     textAnchor="middle"
-                    fill="#ffffff"
+                    fill={isRoot ? '#ffffff' : 'var(--text-primary, #ffffff)'}
                     fontSize={isRoot ? 14 : 12}
                     fontWeight={isRoot ? '600' : '500'}
                     fontFamily="Inter, sans-serif"
@@ -408,13 +522,13 @@ export default function MindMapView({
       </svg>
 
       {/* Floating Action Menu for Selected Node */}
-      {selectedNode && (
+      {selectedNode && flyoutPosition && (
         <div
           className="selected-node-flyout"
           style={{
             position: 'absolute',
-            left: `${selectedNode.x * zoom + pan.x}px`,
-            top: `${(selectedNode.y - 45) * zoom + pan.y}px`,
+            left: `${flyoutPosition.left}px`,
+            top: `${flyoutPosition.top}px`,
             transform: 'translate(-50%, -100%)',
             zIndex: 100
           }}

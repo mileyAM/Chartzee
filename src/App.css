@@ -312,6 +312,8 @@
   flex-direction: column;
   flex-shrink: 0;
   overflow: hidden;
+  position: relative;
+  transition: width 0.2s ease;
 }
 
 .source-panel-tabs {
@@ -1852,6 +1854,8 @@
   padding: 16px;
   gap: 18px;
   flex-shrink: 0;
+  position: relative;
+  transition: width 0.2s ease;
 }
 
 .inspector-header {
@@ -2497,4 +2501,612 @@
 
 .btn-del-proj:hover {
   color: #f43f5e;
+}
+
+/* --------------------------------------------------------------------------
+   12. COLLAPSIBLE PANELS, DRAG-AND-DROP, ERROR BOUNDARY & STUDIO CONTROLS
+   -------------------------------------------------------------------------- */
+
+/* Collapsible Side Panels */
+.chartzee-source-panel.is-collapsed,
+.chartzee-inspector-panel.is-collapsed {
+  width: 44px;
+  padding: 10px 6px;
+  align-items: center;
+  overflow: hidden;
+}
+
+.panel-collapsed-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.btn-panel-toggle {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.btn-panel-toggle:hover {
+  color: var(--text-primary);
+  border-color: var(--border-medium);
+  background: var(--bg-card-hover);
+}
+
+.btn-panel-toggle-inline {
+  width: 28px;
+  height: 28px;
+  align-self: center;
+  margin: 0 6px;
+  background: transparent;
+  border-color: transparent;
+}
+
+.rail-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+}
+
+.rail-icon-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-card-hover);
+  border-color: var(--border-subtle);
+}
+
+.rail-icon-btn.is-active {
+  color: var(--tab-active-text);
+  background: var(--tab-active-bg);
+  border-color: var(--tab-active-border);
+}
+
+.inspector-header-between {
+  justify-content: space-between;
+}
+
+/* Drag-and-Drop Overlay & Inline Error Banner */
+.chartzee-source-panel.is-drag-over {
+  border-right-color: var(--brand-electric-blue);
+  box-shadow: inset 0 0 0 2px var(--brand-electric-blue);
+}
+
+.dropzone-overlay {
+  position: absolute;
+  inset: 8px;
+  z-index: 30;
+  border-radius: var(--radius-md);
+  border: 2px dashed var(--brand-cyan);
+  background: rgba(7, 20, 38, 0.88);
+  backdrop-filter: blur(6px);
+  color: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  padding: 20px;
+  pointer-events: none;
+}
+
+[data-theme='light'] .dropzone-overlay {
+  background: rgba(245, 248, 252, 0.92);
+  border-color: var(--brand-electric-blue);
+  color: var(--text-primary);
+}
+
+.dropzone-overlay strong {
+  font-family: var(--font-heading);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.dropzone-overlay span {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.inline-error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 14px 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(244, 63, 94, 0.12);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  color: #fda4af;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+[data-theme='light'] .inline-error-banner {
+  background: #FEF2F2;
+  border-color: #FCA5A5;
+  color: #B91C1C;
+}
+
+.inline-error-banner span {
+  flex: 1;
+}
+
+.modal-container .inline-error-banner {
+  margin: 0;
+}
+
+.btn-dismiss-inline-error {
+  color: inherit;
+  padding: 2px;
+  border-radius: 4px;
+  opacity: 0.8;
+}
+
+.btn-dismiss-inline-error:hover {
+  opacity: 1;
+  background: rgba(244, 63, 94, 0.18);
+}
+
+/* ErrorBoundary Fallback Card */
+.error-boundary-wrapper {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg-canvas);
+}
+
+.error-boundary-card {
+  width: 100%;
+  max-width: 460px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+  align-items: center;
+}
+
+.error-boundary-card h3 {
+  font-family: var(--font-heading);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.error-boundary-card p {
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.error-boundary-detail {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  text-align: left;
+  overflow-x: auto;
+  word-break: break-word;
+}
+
+.error-boundary-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.btn-error-primary {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  border: 1px solid var(--btn-primary-hover);
+  padding: 7px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+}
+
+.btn-error-primary:hover {
+  background: var(--btn-primary-hover);
+}
+
+.btn-error-secondary {
+  background: var(--bg-app);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-medium);
+  padding: 7px 14px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+}
+
+.btn-error-secondary:hover {
+  color: var(--text-primary);
+  border-color: var(--brand-electric-blue);
+}
+
+/* Table Add / Delete Row Controls & Clickable Category Cells */
+.btn-table-add-row {
+  background: var(--btn-primary-bg);
+  color: #FFFFFF;
+  border: 1px solid var(--btn-primary-hover);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: var(--radius-sm);
+}
+
+.btn-table-add-row:hover {
+  background: var(--btn-primary-hover);
+}
+
+.th-actions,
+.td-actions {
+  width: 44px;
+  text-align: center;
+}
+
+.btn-table-delete-row {
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.btn-table-delete-row:hover {
+  color: #f43f5e;
+  background: rgba(244, 63, 94, 0.12);
+}
+
+.table-cell-filterable {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-cell-filter {
+  color: var(--text-muted);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  border: 1px solid transparent;
+}
+
+.btn-cell-filter:hover {
+  color: var(--accent-text);
+  background: var(--accent-surface);
+  border-color: var(--accent-border);
+}
+
+.btn-cell-filter.is-active {
+  color: var(--tab-active-text);
+  background: var(--tab-active-bg);
+  border-color: var(--tab-active-border);
+  font-weight: 600;
+}
+
+/* Mind Map Node Notes & Color Swatches in Inspector */
+.inspector-notes-textarea,
+.mindmap-notes-textarea {
+  width: 100%;
+  min-height: 78px;
+  resize: vertical;
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  background: var(--bg-input);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+}
+
+.node-color-swatches,
+.color-swatch-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.node-color-swatch,
+.color-swatch-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.node-color-swatch:hover,
+.color-swatch-btn:hover {
+  transform: scale(1.12);
+}
+
+.node-color-swatch.is-selected,
+.color-swatch-btn.is-selected {
+  border-color: var(--text-primary);
+  box-shadow: 0 0 0 2px var(--brand-electric-blue);
+}
+
+.inspector-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.inspector-toggle-row:hover {
+  border-color: var(--border-medium);
+  color: var(--text-primary);
+}
+
+/* ExportModal Disabled / Clipboard Controls & ProjectManager Confirm Controls */
+.export-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-export-secondary,
+.btn-export-copy {
+  background: var(--bg-card);
+  border: 1px solid var(--border-medium);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+}
+
+.btn-export-secondary:hover:not(:disabled),
+.btn-export-copy:hover:not(:disabled) {
+  background: var(--bg-card-hover);
+  border-color: var(--brand-electric-blue);
+  color: var(--text-primary);
+}
+
+.export-option-card.is-disabled {
+  opacity: 0.65;
+}
+
+.export-unavailable-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.export-toast-banner.is-error {
+  background: rgba(244, 63, 94, 0.14);
+  border-color: rgba(244, 63, 94, 0.38);
+  color: #fda4af;
+}
+
+[data-theme='light'] .export-toast-banner.is-error {
+  background: #FEF2F2;
+  border-color: #FCA5A5;
+  color: #B91C1C;
+}
+
+.save-project-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.btn-save-project-secondary {
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-medium);
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+}
+
+.btn-save-project-secondary:hover {
+  background: var(--bg-card-hover);
+  border-color: var(--brand-electric-blue);
+  color: var(--text-primary);
+}
+
+.proj-delete-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn-confirm-delete {
+  background: #e11d48;
+  color: #FFFFFF;
+  border: 1px solid #be123c;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.btn-confirm-delete:hover {
+  background: #be123c;
+}
+
+.btn-cancel-delete {
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-medium);
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.btn-cancel-delete:hover {
+  color: var(--text-primary);
+}
+
+/* --------------------------------------------------------------------------
+   13. RESPONSIVE TABLET (<=1100px) & MOBILE (<=768px) POLISH
+   (Preserves full 3-column desktop studio layout above 1100px)
+   -------------------------------------------------------------------------- */
+@media (max-width: 1100px) {
+  .chartzee-header {
+    padding: 0 12px;
+  }
+
+  .header-brand-section {
+    gap: 10px;
+  }
+
+  .project-name-input {
+    max-width: 170px;
+  }
+
+  .save-status-pill {
+    display: none;
+  }
+
+  .btn-header {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  .chartzee-source-panel:not(.is-collapsed) {
+    width: 260px;
+  }
+
+  .chartzee-inspector-panel:not(.is-collapsed) {
+    width: 240px;
+    padding: 12px;
+  }
+
+  .canvas-header-nav {
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .view-mode-tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .view-mode-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .view-tab {
+    padding: 6px 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 768px) {
+  .chartzee-app-root {
+    height: auto;
+    min-height: 100vh;
+    overflow-y: auto;
+  }
+
+  html, body, #root {
+    overflow-y: auto;
+  }
+
+  .chartzee-header {
+    height: auto;
+    min-height: var(--header-height);
+    flex-wrap: wrap;
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .header-divider,
+  .brand-tagline-text {
+    display: none;
+  }
+
+  .project-name-input {
+    max-width: 150px;
+    font-size: 13px;
+  }
+
+  .header-right-actions {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .chartzee-workspace-layout {
+    flex-direction: column;
+    overflow: visible;
+  }
+
+  .chartzee-source-panel,
+  .chartzee-inspector-panel {
+    width: 100% !important;
+    border-right: none;
+    border-left: none;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .chartzee-source-panel.is-collapsed,
+  .chartzee-inspector-panel.is-collapsed {
+    width: 100% !important;
+    height: 44px;
+    flex-direction: row;
+    padding: 6px 12px;
+  }
+
+  .chartzee-source-panel.is-collapsed .panel-collapsed-rail,
+  .chartzee-inspector-panel.is-collapsed .panel-collapsed-rail {
+    flex-direction: row;
+  }
+
+  .source-raw-textarea {
+    min-height: 180px;
+  }
+
+  .chartzee-canvas-area {
+    min-height: 460px;
+  }
+
+  .save-project-bar {
+    flex-direction: column;
+  }
+
+  .modal-container {
+    padding: 16px;
+  }
 }

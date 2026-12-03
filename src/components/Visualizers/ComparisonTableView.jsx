@@ -1,10 +1,12 @@
 // src/components/Visualizers/ComparisonTableView.jsx
 import React, { useState, useMemo } from 'react';
-import { ArrowUpDown, Search, AlertCircle, Plus, Trash2, Edit2, Check } from 'lucide-react';
+import { ArrowUpDown, Search, AlertCircle, Plus, Trash2, Check } from 'lucide-react';
 
 export default function ComparisonTableView({
   dataset,
   onCellEdit,
+  onAddRow,
+  onDeleteRow,
   activeFilter,
   onSelectCategory,
   isCompact = false
@@ -113,6 +115,30 @@ export default function ComparisonTableView({
               {missingValues.length} missing values
             </span>
           )}
+          {onAddRow && (
+            <button
+              type="button"
+              className="btn-table-add-row"
+              onClick={onAddRow}
+              title="Add new row"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                padding: '4px 10px',
+                borderRadius: '6px',
+                border: '1px solid var(--accent-border, rgba(0, 217, 238, 0.35))',
+                background: 'var(--accent-surface, rgba(0, 217, 238, 0.15))',
+                color: 'var(--accent-text, #00D9EE)',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              <Plus size={13} />
+              <span>Add Row</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -140,6 +166,7 @@ export default function ComparisonTableView({
                   </th>
                 );
               })}
+              {onDeleteRow && <th className="th-actions" style={{ width: '40px' }} />}
             </tr>
           </thead>
           <tbody>
@@ -156,16 +183,33 @@ export default function ComparisonTableView({
                     const rawVal = row[col];
                     const isMissing = rawVal === null || rawVal === undefined || rawVal === '';
                     const isEditing = editingCell?.rowId === row._id && editingCell?.col === col;
+                    const isCategoryFilterable = Boolean(
+                      onSelectCategory && !isMissing && !columnMetadata[col]?.isNumeric && typeof rawVal !== 'number'
+                    );
+                    const isActiveFilterCell = Boolean(
+                      activeFilter && activeFilter.column === col && String(activeFilter.value) === String(rawVal)
+                    );
+
+                    const handleCategoryClick = () => {
+                      if (!isCategoryFilterable || isEditing) return;
+                      if (isActiveFilterCell) {
+                        onSelectCategory(null, null);
+                      } else {
+                        onSelectCategory(col, String(rawVal));
+                      }
+                    };
 
                     return (
                       <td
                         key={`cell-${col}-${row._id || rIdx}`}
-                        className={`table-cell ${isMissing ? 'is-missing' : ''}`}
+                        className={`table-cell ${isMissing ? 'is-missing' : ''} ${isActiveFilterCell ? 'is-active-filter' : ''}`}
+                        onClick={handleCategoryClick}
                         onDoubleClick={() => handleStartEdit(row._id, col, rawVal)}
-                        title="Double-click to edit cell"
+                        title={isCategoryFilterable ? 'Click to cross-filter • Double-click to edit' : 'Double-click to edit cell'}
+                        style={isCategoryFilterable ? { cursor: 'pointer' } : undefined}
                       >
                         {isEditing ? (
-                          <div className="cell-edit-box">
+                          <div className="cell-edit-box" onClick={(e) => e.stopPropagation()}>
                             <input
                               type="text"
                               value={editValue}
@@ -193,13 +237,39 @@ export default function ComparisonTableView({
                             ) : typeof rawVal === 'number' ? (
                               <span className="numeric-cell">{rawVal.toLocaleString()}</span>
                             ) : (
-                              <span>{String(rawVal)}</span>
+                              <span style={isActiveFilterCell ? { color: 'var(--accent-text, #00D9EE)', fontWeight: 600 } : undefined}>
+                                {String(rawVal)}
+                              </span>
                             )}
                           </div>
                         )}
                       </td>
                     );
                   })}
+                  {onDeleteRow && (
+                    <td className="td-actions" style={{ textAlign: 'center' }}>
+                      <button
+                        type="button"
+                        className="btn-table-delete-row"
+                        onClick={() => onDeleteRow(row._id)}
+                        title="Delete row"
+                        aria-label={`Delete row ${rIdx + 1}`}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: '4px',
+                          borderRadius: '4px',
+                          border: 'none',
+                          background: 'transparent',
+                          color: 'var(--text-muted, #94a3b8)',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </td>
+                  )}
                 </tr>
               );
             })}

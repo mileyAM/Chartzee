@@ -30,6 +30,11 @@ export default function VisualizationCanvas({
   activeFilter,
   onSelectCategory,
   onCellEdit,
+  onAddRow,
+  onDeleteRow,
+  selectedNodeId,
+  onSelectNode,
+  timelineMapping,
   svgRef,
   onRecordHistory,
   isFullscreen,
@@ -39,9 +44,11 @@ export default function VisualizationCanvas({
     <main className={`chartzee-canvas-area ${isFullscreen ? 'is-fullscreen' : ''}`}>
       {/* Top View Mode Navigation Bar */}
       <div className="canvas-header-nav">
-        <div className="view-mode-tabs">
+        <div className="view-mode-tabs" role="tablist" aria-label="Visualization views">
           <button
             type="button"
+            role="tab"
+            aria-selected={viewMode === 'chart'}
             className={`view-tab ${viewMode === 'chart' ? 'is-active' : ''}`}
             onClick={() => onViewModeChange('chart')}
           >
@@ -51,6 +58,8 @@ export default function VisualizationCanvas({
 
           <button
             type="button"
+            role="tab"
+            aria-selected={viewMode === 'dashboard'}
             className={`view-tab ${viewMode === 'dashboard' ? 'is-active' : ''}`}
             onClick={() => onViewModeChange('dashboard')}
           >
@@ -60,6 +69,8 @@ export default function VisualizationCanvas({
 
           <button
             type="button"
+            role="tab"
+            aria-selected={viewMode === 'mindmap'}
             className={`view-tab ${viewMode === 'mindmap' ? 'is-active' : ''}`}
             onClick={() => onViewModeChange('mindmap')}
           >
@@ -69,6 +80,8 @@ export default function VisualizationCanvas({
 
           <button
             type="button"
+            role="tab"
+            aria-selected={viewMode === 'timeline'}
             className={`view-tab ${viewMode === 'timeline' ? 'is-active' : ''}`}
             onClick={() => onViewModeChange('timeline')}
           >
@@ -78,6 +91,8 @@ export default function VisualizationCanvas({
 
           <button
             type="button"
+            role="tab"
+            aria-selected={viewMode === 'table'}
             className={`view-tab ${viewMode === 'table' ? 'is-active' : ''}`}
             onClick={() => onViewModeChange('table')}
           >
@@ -105,6 +120,7 @@ export default function VisualizationCanvas({
             className="btn-tool-icon"
             onClick={onToggleFullscreen}
             title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Canvas'}
+            aria-label={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Canvas'}
           >
             {isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
           </button>
@@ -136,6 +152,9 @@ export default function VisualizationCanvas({
             activeFilter={activeFilter}
             onSelectCategory={onSelectCategory}
             onCellEdit={onCellEdit}
+            onAddRow={onAddRow}
+            onDeleteRow={onDeleteRow}
+            svgRef={svgRef}
           />
         )}
 
@@ -144,6 +163,8 @@ export default function VisualizationCanvas({
             mindMapData={mindMapData}
             onChange={onMindMapChange}
             onRecordHistory={onRecordHistory}
+            selectedNodeId={selectedNodeId}
+            onSelectNode={onSelectNode}
             svgRef={svgRef}
             customWidth={1000}
             customHeight={640}
@@ -156,6 +177,7 @@ export default function VisualizationCanvas({
             palette={palette}
             activeFilter={activeFilter}
             onSelectCategory={onSelectCategory}
+            timelineMapping={timelineMapping}
             svgRef={svgRef}
           />
         )}
@@ -164,6 +186,8 @@ export default function VisualizationCanvas({
           <ComparisonTableView
             dataset={dataset}
             onCellEdit={onCellEdit}
+            onAddRow={onAddRow}
+            onDeleteRow={onDeleteRow}
             activeFilter={activeFilter}
             onSelectCategory={onSelectCategory}
           />

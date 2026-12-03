@@ -5,14 +5,12 @@ import { DEFAULT_PALETTE } from '../../constants/palettes';
 export default function InteractiveChart({
   dataset,
   config,
-  onConfigChange,
   palette = DEFAULT_PALETTE,
   activeFilter,
   onSelectCategory,
   svgRef,
   customWidth = 840,
-  customHeight = 500,
-  isDashboard = false
+  customHeight = 500
 }) {
   const [hoveredItem, setHoveredItem] = useState(null);
   const [hiddenSeries, setHiddenSeries] = useState(new Set());
@@ -36,20 +34,33 @@ export default function InteractiveChart({
     return numericCols.slice(0, 2);
   }, [config.yCols, numericCols, columns]);
 
+  // Derive valid hidden series without stale keys when columns/dataset change
+  const effectiveHiddenSeries = useMemo(() => {
+    const valid = new Set();
+    hiddenSeries.forEach(col => {
+      if (selectedYCols.includes(col)) valid.add(col);
+    });
+    if (valid.size >= selectedYCols.length) {
+      return new Set();
+    }
+    return valid;
+  }, [hiddenSeries, selectedYCols]);
+
   // Active series (filtered by user clicking legend)
   const activeYCols = useMemo(() => {
-    return selectedYCols.filter(y => !hiddenSeries.has(y));
-  }, [selectedYCols, hiddenSeries]);
+    return selectedYCols.filter(y => !effectiveHiddenSeries.has(y));
+  }, [selectedYCols, effectiveHiddenSeries]);
 
   const toggleSeries = (yCol) => {
     setHiddenSeries(prev => {
-      const next = new Set(prev);
-      if (next.has(yCol)) next.delete(yCol);
-      else {
-        // don't hide all series
-        if (next.size < selectedYCols.length - 1) {
-          next.add(yCol);
-        }
+      const next = new Set();
+      prev.forEach(col => {
+        if (selectedYCols.includes(col)) next.add(col);
+      });
+      if (next.has(yCol)) {
+        next.delete(yCol);
+      } else if (next.size < selectedYCols.length - 1) {
+        next.add(yCol);
       }
       return next;
     });
@@ -75,9 +86,17 @@ export default function InteractiveChart({
   }, [rows, activeFilter]);
 
   // Scales & Bounds Calculation
-  const { xCategories, yMin, yMax, yTicks, xNumericMin, xNumericMax } = useMemo(() => {
+  const { xCategories, yMin, yMax, yTicks, xNumericMin, xNumericMax, xNumericTicks } = useMemo(() => {
     if (displayRows.length === 0 || activeYCols.length === 0) {
-      return { xCategories: [], yMin: 0, yMax: 100, yTicks: [0, 25, 50, 75, 100] };
+      return {
+        xCategories: [],
+        yMin: 0,
+        yMax: 100,
+        yTicks: [0, 25, 50, 75, 100],
+        xNumericMin: 0,
+        xNumericMax: 100,
+        xNumericTicks: []
+      };
     }
 
     const categories = displayRows.map(r => String(r[xCol] !== null && r[xCol] !== undefined ? r[xCol] : 'N/A'));
@@ -87,12 +106,17 @@ export default function InteractiveChart({
 
     if (config.isStacked && (chartType === 'bar' || chartType === 'area')) {
       displayRows.forEach(r => {
-        let sum = 0;
+        let posSum = 0;
+        let negSum = 0;
         activeYCols.forEach(y => {
           const val = Number(r[y]);
-          if (!isNaN(val) && val > 0) sum += val;
+          if (!isNaN(val)) {
+            if (val > 0) posSum += val;
+            else if (val < 0) negSum += val;
+          }
         });
-        if (sum > max) max = sum;
+        if (posSum > max) max = posSum;
+        if (negSum < min) min = negSum;
       });
     } else {
       activeYCols.forEach(y => {
@@ -106,8 +130,9 @@ export default function InteractiveChart({
       });
     }
 
+    if (max === -Infinity) max = 0;
     if (max <= min) max = min + 10;
-    // Add 10% breathing room to max
+    // Add 15% breathing room while always preserving 0 in range
     const paddedMax = max > 0 ? max * 1.15 : 0;
     const paddedMin = min < 0 ? min * 1.15 : 0;
 
@@ -121,11 +146,18 @@ export default function InteractiveChart({
     // For scatter plot X numeric check
     let xNumMin = 0;
     let xNumMax = 100;
+    const xNumTicks = [];
     if (columnMetadata[xCol]?.isNumeric) {
       const xVals = displayRows.map(r => Number(r[xCol])).filter(v => !isNaN(v));
-      xNumMin = Math.min(...xVals);
-      xNumMax = Math.max(...xVals);
-      if (xNumMax <= xNumMin) xNumMax = xNumMin + 10;
+      if (xVals.length > 0) {
+        xNumMin = Math.min(...xVals);
+        xNumMax = Math.max(...xVals);
+        if (xNumMax <= xNumMin) xNumMax = xNumMin + 10;
+      }
+      const xStep = (xNumMax - xNumMin) / 4;
+      for (let i = 0; i <= 4; i++) {
+        xNumTicks.push(Number((xNumMin + i * xStep).toFixed(1)));
+      }
     }
 
     return {
@@ -134,7 +166,8 @@ export default function InteractiveChart({
       yMax: paddedMax,
       yTicks: ticks,
       xNumericMin: xNumMin,
-      xNumericMax: xNumMax
+      xNumericMax: xNumMax,
+      xNumericTicks: xNumTicks
     };
   }, [displayRows, activeYCols, xCol, config.isStacked, chartType, columnMetadata]);
 
@@ -154,6 +187,14 @@ export default function InteractiveChart({
   const getNumericX = (val) => {
     if (xNumericMax === xNumericMin) return innerWidth / 2;
     return ((val - xNumericMin) / (xNumericMax - xNumericMin)) * innerWidth;
+  };
+
+  const baselineY = getY(0);
+  const formatCompactVal = (val) => {
+    if (typeof val !== 'number' || isNaN(val)) return '';
+    if (Math.abs(val) >= 1000000) return `${(val / 1000000).toFixed(1)}M`;
+    if (Math.abs(val) >= 1000) return `${(val / 1000).toFixed(1)}k`;
+    return Number.isInteger(val) ? String(val) : val.toFixed(1);
   };
 
   // Pie & Donut Math
@@ -231,7 +272,7 @@ export default function InteractiveChart({
             ))
           ) : (
             selectedYCols.map((yCol, i) => {
-              const isHidden = hiddenSeries.has(yCol);
+              const isHidden = effectiveHiddenSeries.has(yCol);
               return (
                 <button
                   key={yCol}
@@ -313,7 +354,7 @@ export default function InteractiveChart({
                       fontSize="11"
                       fontFamily="Inter, sans-serif"
                     >
-                      {tickVal >= 1000 ? `${(tickVal / 1000).toFixed(1)}k` : tickVal}
+                      {formatCompactVal(tickVal)}
                     </text>
                   </g>
                 );
@@ -332,6 +373,18 @@ export default function InteractiveChart({
                 {activeYCols.join(' & ')}
               </text>
 
+              {/* Zero Baseline when negative values exist */}
+              {yMin < 0 && (
+                <line
+                  x1={0}
+                  y1={baselineY}
+                  x2={innerWidth}
+                  y2={baselineY}
+                  stroke="var(--border-strong, rgba(255,255,255,0.35))"
+                  strokeWidth="1.5"
+                />
+              )}
+
               {/* X Axis Baseline */}
               <line
                 x1={0}
@@ -343,29 +396,55 @@ export default function InteractiveChart({
               />
 
               {/* X Axis Labels */}
-              {xCategories.map((cat, i) => {
-                const xPos = getX(i);
-                const isSelected = activeFilter?.value === cat;
-                return (
-                  <g
-                    key={`xcat-${i}`}
-                    transform={`translate(${xPos}, ${innerHeight + 16})`}
-                    className="x-axis-label-group"
-                    onClick={() => onSelectCategory && onSelectCategory(xCol, cat)}
-                    style={{ cursor: 'pointer' }}
-                  >
-                    <text
-                      textAnchor="middle"
-                      fill={isSelected ? '#00d2ff' : 'var(--text-muted, #94a3b8)'}
-                      fontSize={xCategories.length > 10 ? '10' : '11'}
-                      fontWeight={isSelected ? '600' : '400'}
-                      transform={xCategories.length > 8 ? 'rotate(-25)' : undefined}
+              {chartType === 'scatter' && columnMetadata[xCol]?.isNumeric && xNumericTicks.length > 0 ? (
+                xNumericTicks.map((tickVal, i) => {
+                  const xPos = getNumericX(tickVal);
+                  return (
+                    <g key={`xnumtick-${i}`} transform={`translate(${xPos}, ${innerHeight + 16})`}>
+                      <line
+                        x1={0}
+                        y1={-16}
+                        x2={0}
+                        y2={-innerHeight - 16}
+                        stroke="var(--border-subtle, rgba(255,255,255,0.06))"
+                        strokeDasharray="4 4"
+                      />
+                      <text
+                        textAnchor="middle"
+                        fill="var(--text-muted, #94a3b8)"
+                        fontSize="11"
+                        fontFamily="Inter, sans-serif"
+                      >
+                        {formatCompactVal(tickVal)}
+                      </text>
+                    </g>
+                  );
+                })
+              ) : (
+                xCategories.map((cat, i) => {
+                  const xPos = getX(i);
+                  const isSelected = activeFilter?.value === cat;
+                  return (
+                    <g
+                      key={`xcat-${i}`}
+                      transform={`translate(${xPos}, ${innerHeight + 16})`}
+                      className="x-axis-label-group"
+                      onClick={() => onSelectCategory && onSelectCategory(xCol, cat)}
+                      style={{ cursor: 'pointer' }}
                     >
-                      {cat.length > 14 ? `${cat.substring(0, 12)}…` : cat}
-                    </text>
-                  </g>
-                );
-              })}
+                      <text
+                        textAnchor="middle"
+                        fill={isSelected ? '#00d2ff' : 'var(--text-muted, #94a3b8)'}
+                        fontSize={xCategories.length > 10 ? '10' : '11'}
+                        fontWeight={isSelected ? '600' : '400'}
+                        transform={xCategories.length > 8 ? 'rotate(-25)' : undefined}
+                      >
+                        {cat.length > 14 ? `${cat.substring(0, 12)}…` : cat}
+                      </text>
+                    </g>
+                  );
+                })
+              )}
 
               {/* X Axis Title */}
               <text
@@ -394,7 +473,8 @@ export default function InteractiveChart({
                   ? availableGroupWidth
                   : availableGroupWidth / Math.max(1, activeYCols.length);
 
-                let accumulatedY = 0;
+                let posStackVal = 0;
+                let negStackVal = 0;
 
                 return (
                   <g
@@ -405,51 +485,80 @@ export default function InteractiveChart({
                   >
                     {activeYCols.map((yCol, yIdx) => {
                       const val = Number(row[yCol]) || 0;
-                      const barHeight = Math.max(2, (val / (yMax - yMin)) * innerHeight);
-                      
                       let barX = rIdx * slotWidth + groupPadding / 2;
-                      let barY = innerHeight - barHeight;
+                      let barY = baselineY;
+                      let barHeight = 0;
 
                       if (config.isStacked) {
-                        barY = innerHeight - accumulatedY - barHeight;
-                        accumulatedY += barHeight;
+                        if (val >= 0) {
+                          const yTop = getY(posStackVal + val);
+                          const yBottom = getY(posStackVal);
+                          barHeight = val === 0 ? 0 : Math.max(2, yBottom - yTop);
+                          barY = yBottom - barHeight;
+                          posStackVal += val;
+                        } else {
+                          const yTop = getY(negStackVal);
+                          const yBottom = getY(negStackVal + val);
+                          barHeight = Math.max(2, yBottom - yTop);
+                          barY = yTop;
+                          negStackVal += val;
+                        }
                       } else {
                         barX += yIdx * barWidth;
+                        const valY = getY(val);
+                        barHeight = val === 0 ? 0 : Math.max(2, Math.abs(valY - baselineY));
+                        barY = val >= 0 ? baselineY - barHeight : baselineY;
                       }
 
+                      const renderedWidth = Math.max(4, barWidth - 2);
                       const color = palette.colors[yIdx % palette.colors.length];
                       const isHovered = hoveredItem?.rowIdx === rIdx && hoveredItem?.yIdx === yIdx;
 
                       return (
-                        <rect
-                          key={`rect-${rIdx}-${yCol}`}
-                          x={barX}
-                          y={barY}
-                          width={Math.max(4, barWidth - 2)}
-                          height={barHeight}
-                          rx={3}
-                          fill={color}
-                          stroke={isHovered ? '#ffffff' : 'none'}
-                          strokeWidth={isHovered ? 2 : 0}
-                          className="interactive-bar-rect"
-                          style={{
-                            transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-                            cursor: 'pointer'
-                          }}
-                          onMouseEnter={(e) => {
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            setHoveredItem({
-                              rowIdx: rIdx,
-                              yIdx,
-                              title: catLabel,
-                              series: yCol,
-                              value: val,
-                              x: rect.left + rect.width / 2,
-                              y: rect.top - 10
-                            });
-                          }}
-                          onMouseLeave={() => setHoveredItem(null)}
-                        />
+                        <g key={`rect-${rIdx}-${yCol}`}>
+                          <rect
+                            x={barX}
+                            y={barY}
+                            width={renderedWidth}
+                            height={barHeight}
+                            rx={3}
+                            fill={color}
+                            stroke={isHovered ? '#ffffff' : 'none'}
+                            strokeWidth={isHovered ? 2 : 0}
+                            className="interactive-bar-rect"
+                            style={{
+                              transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+                              cursor: 'pointer'
+                            }}
+                            onMouseEnter={(e) => {
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              setHoveredItem({
+                                rowIdx: rIdx,
+                                yIdx,
+                                title: catLabel,
+                                series: yCol,
+                                value: val,
+                                x: rect.left + rect.width / 2,
+                                y: rect.top - 10
+                              });
+                            }}
+                            onMouseLeave={() => setHoveredItem(null)}
+                          />
+                          {config.showDataLabels && val !== 0 && (
+                            <text
+                              x={barX + renderedWidth / 2}
+                              y={val >= 0 ? barY - 6 : barY + barHeight + 12}
+                              textAnchor="middle"
+                              fill="var(--text-primary, #ffffff)"
+                              fontSize="10"
+                              fontWeight="600"
+                              fontFamily="Inter, sans-serif"
+                              pointerEvents="none"
+                            >
+                              {formatCompactVal(val)}
+                            </text>
+                          )}
+                        </g>
                       );
                     })}
                   </g>
@@ -479,13 +588,14 @@ export default function InteractiveChart({
                   pathD += ` C ${cpX} ${curr.y}, ${cpX} ${next.y}, ${next.x} ${next.y}`;
                 }
 
-                // Area fill path
-                const areaD = `${pathD} L ${points[points.length - 1].x} ${innerHeight} L ${points[0].x} ${innerHeight} Z`;
+                // Area fill path anchored to zero baseline
+                const areaD = `${pathD} L ${points[points.length - 1].x} ${baselineY} L ${points[0].x} ${baselineY} Z`;
+                const shouldFillArea = chartType === 'area' || (chartType === 'line' && config.fillArea === true);
 
                 return (
                   <g key={`line-series-${yCol}`} className="line-series-group">
                     {/* Area fill */}
-                    {(chartType === 'area' || config.fillArea) && (
+                    {shouldFillArea && (
                       <path
                         d={areaD}
                         fill={`url(#chartzee-grad-${yIdx % palette.colors.length})`}
@@ -507,31 +617,46 @@ export default function InteractiveChart({
                     {points.map((pt, pIdx) => {
                       const isHovered = hoveredItem?.rowIdx === pIdx && hoveredItem?.yIdx === yIdx;
                       return (
-                        <circle
-                          key={`pt-${pIdx}`}
-                          cx={pt.x}
-                          cy={pt.y}
-                          r={isHovered ? 6 : 4}
-                          fill={isHovered ? '#ffffff' : color}
-                          stroke={isHovered ? color : '#0f172a'}
-                          strokeWidth="2"
-                          className="interactive-point"
-                          style={{ cursor: 'pointer', transition: 'r 0.15s ease' }}
-                          onMouseEnter={(e) => {
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            setHoveredItem({
-                              rowIdx: pIdx,
-                              yIdx,
-                              title: pt.cat,
-                              series: yCol,
-                              value: pt.val,
-                              x: rect.left + rect.width / 2,
-                              y: rect.top - 10
-                            });
-                          }}
-                          onMouseLeave={() => setHoveredItem(null)}
-                          onClick={() => onSelectCategory && onSelectCategory(xCol, pt.cat)}
-                        />
+                        <g key={`pt-${pIdx}`}>
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={isHovered ? 6 : 4}
+                            fill={isHovered ? '#ffffff' : color}
+                            stroke={isHovered ? color : 'var(--bg-canvas, #0f172a)'}
+                            strokeWidth="2"
+                            className="interactive-point"
+                            style={{ cursor: 'pointer', transition: 'r 0.15s ease' }}
+                            onMouseEnter={(e) => {
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              setHoveredItem({
+                                rowIdx: pIdx,
+                                yIdx,
+                                title: pt.cat,
+                                series: yCol,
+                                value: pt.val,
+                                x: rect.left + rect.width / 2,
+                                y: rect.top - 10
+                              });
+                            }}
+                            onMouseLeave={() => setHoveredItem(null)}
+                            onClick={() => onSelectCategory && onSelectCategory(xCol, pt.cat)}
+                          />
+                          {config.showDataLabels && (
+                            <text
+                              x={pt.x}
+                              y={pt.y - 10}
+                              textAnchor="middle"
+                              fill="var(--text-primary, #ffffff)"
+                              fontSize="10"
+                              fontWeight="600"
+                              fontFamily="Inter, sans-serif"
+                              pointerEvents="none"
+                            >
+                              {formatCompactVal(pt.val)}
+                            </text>
+                          )}
+                        </g>
                       );
                     })}
                   </g>
@@ -558,31 +683,46 @@ export default function InteractiveChart({
                 const isHovered = hoveredItem?.rowIdx === rIdx;
 
                 return (
-                  <circle
-                    key={`scatter-pt-${rIdx}`}
-                    cx={cx}
-                    cy={cy}
-                    r={isHovered ? rRadius + 3 : rRadius}
-                    fill={color}
-                    fillOpacity="0.8"
-                    stroke="#ffffff"
-                    strokeWidth={isHovered ? 2.5 : 1}
-                    className="interactive-scatter-bubble"
-                    style={{ cursor: 'pointer', transition: 'all 0.15s ease' }}
-                    onMouseEnter={(e) => {
-                      const rect = e.currentTarget.getBoundingClientRect();
-                      setHoveredItem({
-                        rowIdx: rIdx,
-                        title: String(r[columns[0]] || `Item ${rIdx + 1}`),
-                        series: `${xCol}: ${xVal} • ${activeYCols[0]}: ${yVal}`,
-                        value: yVal,
-                        x: rect.left + rect.width / 2,
-                        y: rect.top - 10
-                      });
-                    }}
-                    onMouseLeave={() => setHoveredItem(null)}
-                    onClick={() => onSelectCategory && onSelectCategory(xCol, String(r[xCol]))}
-                  />
+                  <g key={`scatter-pt-${rIdx}`}>
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={isHovered ? rRadius + 3 : rRadius}
+                      fill={color}
+                      fillOpacity="0.8"
+                      stroke="var(--bg-canvas, #0f172a)"
+                      strokeWidth={isHovered ? 2.5 : 1.5}
+                      className="interactive-scatter-bubble"
+                      style={{ cursor: 'pointer', transition: 'all 0.15s ease' }}
+                      onMouseEnter={(e) => {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        setHoveredItem({
+                          rowIdx: rIdx,
+                          title: String(r[columns[0]] || `Item ${rIdx + 1}`),
+                          series: `${xCol}: ${isXNum ? xVal : String(r[xCol])} • ${activeYCols[0]}: ${yVal}`,
+                          value: yVal,
+                          x: rect.left + rect.width / 2,
+                          y: rect.top - 10
+                        });
+                      }}
+                      onMouseLeave={() => setHoveredItem(null)}
+                      onClick={() => onSelectCategory && onSelectCategory(xCol, String(r[xCol]))}
+                    />
+                    {config.showDataLabels && (
+                      <text
+                        x={cx}
+                        y={cy - rRadius - 5}
+                        textAnchor="middle"
+                        fill="var(--text-primary, #ffffff)"
+                        fontSize="10"
+                        fontWeight="600"
+                        fontFamily="Inter, sans-serif"
+                        pointerEvents="none"
+                      >
+                        {formatCompactVal(yVal)}
+                      </text>
+                    )}
+                  </g>
                 );
               })}
             </g>
@@ -597,29 +737,105 @@ export default function InteractiveChart({
                 const isSelected = activeFilter?.value === slice.label;
                 const isHovered = hoveredItem?.rowIdx === i;
 
-                // Pop-out offset for active or hovered slice
-                const offset = isHovered || isSelected ? 10 : 0;
+                const angleSpan = slice.endAngle - slice.startAngle;
+                const isFullCircle = angleSpan >= 2 * Math.PI - 0.001;
+
+                // Pop-out offset for active or hovered slice (skip offset for 100% single slice)
+                const offset = !isFullCircle && (isHovered || isSelected) ? 10 : 0;
                 const offsetX = Math.cos(slice.midAngle) * offset;
                 const offsetY = Math.sin(slice.midAngle) * offset;
 
-                // Arc coordinates
-                const x1 = Math.cos(slice.startAngle) * outerRadius;
-                const y1 = Math.sin(slice.startAngle) * outerRadius;
-                const x2 = Math.cos(slice.endAngle) * outerRadius;
-                const y2 = Math.sin(slice.endAngle) * outerRadius;
-
-                const ix1 = Math.cos(slice.endAngle) * innerRadius;
-                const iy1 = Math.sin(slice.endAngle) * innerRadius;
-                const ix2 = Math.cos(slice.startAngle) * innerRadius;
-                const iy2 = Math.sin(slice.startAngle) * innerRadius;
-
-                const largeArc = slice.endAngle - slice.startAngle > Math.PI ? 1 : 0;
-
-                const pathD = chartType === 'donut'
-                  ? `M ${x1} ${y1} A ${outerRadius} ${outerRadius} 0 ${largeArc} 1 ${x2} ${y2} L ${ix1} ${iy1} A ${innerRadius} ${innerRadius} 0 ${largeArc} 0 ${ix2} ${iy2} Z`
-                  : `M ${x1} ${y1} A ${outerRadius} ${outerRadius} 0 ${largeArc} 1 ${x2} ${y2} L 0 0 Z`;
-
                 const color = palette.colors[i % palette.colors.length];
+
+                const handleSliceMouseEnter = (e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setHoveredItem({
+                    rowIdx: i,
+                    title: slice.label,
+                    series: `${slice.percentage}% share`,
+                    value: slice.value,
+                    x: rect.left + rect.width / 2,
+                    y: rect.top - 10
+                  });
+                };
+
+                let sliceShape = null;
+                if (isFullCircle) {
+                  if (chartType === 'donut') {
+                    // Two-arc evenodd ring so 100% donut never disappears
+                    const fullDonutD = [
+                      `M 0 ${-outerRadius}`,
+                      `A ${outerRadius} ${outerRadius} 0 1 1 0 ${outerRadius}`,
+                      `A ${outerRadius} ${outerRadius} 0 1 1 0 ${-outerRadius}`,
+                      'Z',
+                      `M 0 ${-innerRadius}`,
+                      `A ${innerRadius} ${innerRadius} 0 1 0 0 ${innerRadius}`,
+                      `A ${innerRadius} ${innerRadius} 0 1 0 0 ${-innerRadius}`,
+                      'Z'
+                    ].join(' ');
+                    sliceShape = (
+                      <path
+                        d={fullDonutD}
+                        fill={color}
+                        fillRule="evenodd"
+                        stroke="var(--bg-canvas, #0f172a)"
+                        strokeWidth="2"
+                        onMouseEnter={handleSliceMouseEnter}
+                        onMouseLeave={() => setHoveredItem(null)}
+                        style={{ transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)' }}
+                      />
+                    );
+                  } else {
+                    sliceShape = (
+                      <circle
+                        cx={0}
+                        cy={0}
+                        r={outerRadius}
+                        fill={color}
+                        stroke="var(--bg-canvas, #0f172a)"
+                        strokeWidth="2"
+                        onMouseEnter={handleSliceMouseEnter}
+                        onMouseLeave={() => setHoveredItem(null)}
+                        style={{ transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)' }}
+                      />
+                    );
+                  }
+                } else {
+                  // Arc coordinates
+                  const x1 = Math.cos(slice.startAngle) * outerRadius;
+                  const y1 = Math.sin(slice.startAngle) * outerRadius;
+                  const x2 = Math.cos(slice.endAngle) * outerRadius;
+                  const y2 = Math.sin(slice.endAngle) * outerRadius;
+
+                  const ix1 = Math.cos(slice.endAngle) * innerRadius;
+                  const iy1 = Math.sin(slice.endAngle) * innerRadius;
+                  const ix2 = Math.cos(slice.startAngle) * innerRadius;
+                  const iy2 = Math.sin(slice.startAngle) * innerRadius;
+
+                  const largeArc = angleSpan > Math.PI ? 1 : 0;
+
+                  const pathD = chartType === 'donut'
+                    ? `M ${x1} ${y1} A ${outerRadius} ${outerRadius} 0 ${largeArc} 1 ${x2} ${y2} L ${ix1} ${iy1} A ${innerRadius} ${innerRadius} 0 ${largeArc} 0 ${ix2} ${iy2} Z`
+                    : `M ${x1} ${y1} A ${outerRadius} ${outerRadius} 0 ${largeArc} 1 ${x2} ${y2} L 0 0 Z`;
+
+                  sliceShape = (
+                    <path
+                      d={pathD}
+                      fill={color}
+                      stroke="var(--bg-canvas, #0f172a)"
+                      strokeWidth="2"
+                      onMouseEnter={handleSliceMouseEnter}
+                      onMouseLeave={() => setHoveredItem(null)}
+                      style={{ transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)' }}
+                    />
+                  );
+                }
+
+                const labelRadius = chartType === 'donut'
+                  ? (outerRadius + innerRadius) / 2
+                  : outerRadius * 0.62;
+                const labelX = isFullCircle ? 0 : Math.cos(slice.midAngle) * labelRadius;
+                const labelY = isFullCircle ? (chartType === 'donut' ? -labelRadius : 0) : Math.sin(slice.midAngle) * labelRadius;
 
                 return (
                   <g
@@ -629,25 +845,22 @@ export default function InteractiveChart({
                     onClick={() => onSelectCategory && onSelectCategory(xCol, slice.label)}
                     style={{ cursor: 'pointer' }}
                   >
-                    <path
-                      d={pathD}
-                      fill={color}
-                      stroke="#0f172a"
-                      strokeWidth="2"
-                      onMouseEnter={(e) => {
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        setHoveredItem({
-                          rowIdx: i,
-                          title: slice.label,
-                          series: `${slice.percentage}% share`,
-                          value: slice.value,
-                          x: rect.left + rect.width / 2,
-                          y: rect.top - 10
-                        });
-                      }}
-                      onMouseLeave={() => setHoveredItem(null)}
-                      style={{ transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)' }}
-                    />
+                    {sliceShape}
+                    {config.showDataLabels && (isFullCircle || Number(slice.percentage) >= 5) && (
+                      <text
+                        x={labelX}
+                        y={labelY + 4}
+                        textAnchor="middle"
+                        fill="#ffffff"
+                        fontSize="11"
+                        fontWeight="700"
+                        fontFamily="Inter, sans-serif"
+                        pointerEvents="none"
+                        style={{ textShadow: '0 1px 3px rgba(0,0,0,0.65)' }}
+                      >
+                        {slice.percentage}%
+                      </text>
+                    )}
                   </g>
                 );
               })}

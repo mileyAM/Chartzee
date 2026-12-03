@@ -1,6 +1,6 @@
 // src/components/Visualizers/TimelineView.jsx
 import React, { useState, useMemo } from 'react';
-import { Calendar, Tag, User, CheckCircle2, Clock, AlertCircle } from 'lucide-react';
+import { Calendar, CheckCircle2, Clock } from 'lucide-react';
 import { DEFAULT_PALETTE } from '../../constants/palettes';
 
 export default function TimelineView({
@@ -8,34 +8,48 @@ export default function TimelineView({
   palette = DEFAULT_PALETTE,
   activeFilter,
   onSelectCategory,
-  svgRef
+  timelineMapping = {}
 }) {
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [statusFilter, setStatusFilter] = useState('ALL');
 
   const { columns, columnMetadata, rows } = dataset || { columns: [], columnMetadata: {}, rows: [] };
 
-  // Detect Date, Label, Category, Status columns
+  const { dateCol: mappedDateCol, milestoneCol: mappedMilestoneCol, categoryCol: mappedCategoryCol, statusCol: mappedStatusCol } = timelineMapping || {};
+
+  // Detect Date, Label, Category, Status columns (respecting optional timelineMapping overrides)
   const dateCol = useMemo(() => {
+    if (mappedDateCol && columns.includes(mappedDateCol)) {
+      return mappedDateCol;
+    }
     return columns.find(c => columnMetadata[c]?.isDate) ||
       columns.find(c => c.toLowerCase().includes('date') || c.toLowerCase().includes('time')) ||
       columns[0];
-  }, [columns, columnMetadata]);
+  }, [columns, columnMetadata, mappedDateCol]);
 
   const milestoneCol = useMemo(() => {
+    if (mappedMilestoneCol && columns.includes(mappedMilestoneCol)) {
+      return mappedMilestoneCol;
+    }
     return columns.find(c => c !== dateCol && (c.toLowerCase().includes('milestone') || c.toLowerCase().includes('event') || c.toLowerCase().includes('task') || c.toLowerCase().includes('name'))) ||
       columns.find(c => c !== dateCol) ||
       columns[1];
-  }, [columns, dateCol]);
+  }, [columns, dateCol, mappedMilestoneCol]);
 
   const categoryCol = useMemo(() => {
+    if (mappedCategoryCol && columns.includes(mappedCategoryCol)) {
+      return mappedCategoryCol;
+    }
     return columns.find(c => c !== dateCol && c !== milestoneCol && (c.toLowerCase().includes('cat') || c.toLowerCase().includes('type') || c.toLowerCase().includes('track'))) ||
       columns[2];
-  }, [columns, dateCol, milestoneCol]);
+  }, [columns, dateCol, milestoneCol, mappedCategoryCol]);
 
   const statusCol = useMemo(() => {
+    if (mappedStatusCol && columns.includes(mappedStatusCol)) {
+      return mappedStatusCol;
+    }
     return columns.find(c => c.toLowerCase().includes('status') || c.toLowerCase().includes('state')) || null;
-  }, [columns]);
+  }, [columns, mappedStatusCol]);
 
   // Sort rows chronologically
   const sortedEvents = useMemo(() => {
@@ -55,18 +69,34 @@ export default function TimelineView({
     return Array.from(new Set(sortedEvents.map(e => String(e[categoryCol] || 'General'))));
   }, [sortedEvents, categoryCol]);
 
+  // Unique non-empty status values derived dynamically from statusCol
+  const statusOptions = useMemo(() => {
+    if (!statusCol) return [];
+    const unique = new Set();
+    sortedEvents.forEach(e => {
+      const raw = e[statusCol];
+      if (raw !== null && raw !== undefined) {
+        const trimmed = String(raw).trim();
+        if (trimmed) unique.add(trimmed);
+      }
+    });
+    return ['ALL', ...Array.from(unique)];
+  }, [sortedEvents, statusCol]);
+
+  const activeStatusFilter = statusOptions.includes(statusFilter) ? statusFilter : 'ALL';
+
   // Filtered events
   const displayedEvents = useMemo(() => {
     return sortedEvents.filter(e => {
-      if (statusFilter !== 'ALL' && statusCol) {
-        if (String(e[statusCol]).toLowerCase() !== statusFilter.toLowerCase()) return false;
+      if (activeStatusFilter !== 'ALL' && statusCol) {
+        if (String(e[statusCol] ?? '').trim().toLowerCase() !== activeStatusFilter.toLowerCase()) return false;
       }
       if (activeFilter && activeFilter.column) {
         if (String(e[activeFilter.column]) !== String(activeFilter.value)) return false;
       }
       return true;
     });
-  }, [sortedEvents, statusFilter, statusCol, activeFilter]);
+  }, [sortedEvents, activeStatusFilter, statusCol, activeFilter]);
 
   if (!rows || rows.length === 0) {
     return (
@@ -100,14 +130,14 @@ export default function TimelineView({
           })}
         </div>
 
-        {statusCol && (
+        {statusCol && statusOptions.length > 1 && (
           <div className="status-toggle-group">
             <span className="filter-label">Status:</span>
-            {['ALL', 'Completed', 'In Progress', 'Planned'].map(st => (
+            {statusOptions.map(st => (
               <button
                 key={st}
                 type="button"
-                className={`btn-status-filter ${statusFilter === st ? 'is-active' : ''}`}
+                className={`btn-status-filter ${activeStatusFilter === st ? 'is-active' : ''}`}
                 onClick={() => setStatusFilter(st)}
               >
                 {st}

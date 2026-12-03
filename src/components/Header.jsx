@@ -49,6 +49,7 @@ export default function Header({
             value={projectName}
             onChange={(e) => onProjectNameChange(e.target.value)}
             title="Click to rename project"
+            aria-label="Project name"
           />
           {lastSavedTime && (
             <span className="save-status-pill">
@@ -69,6 +70,7 @@ export default function Header({
             onClick={onUndo}
             disabled={!canUndo}
             title="Undo edit (Ctrl+Z)"
+            aria-label="Undo edit"
           >
             <Undo2 size={16} />
           </button>
@@ -78,6 +80,7 @@ export default function Header({
             onClick={onRedo}
             disabled={!canRedo}
             title="Redo edit (Ctrl+Y)"
+            aria-label="Redo edit"
           >
             <Redo2 size={16} />
           </button>
@@ -144,6 +147,7 @@ export default function Header({
           className="btn-header-icon theme-toggle-btn"
           onClick={onToggleTheme}
           title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} mode`}
+          aria-label={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} mode`}
         >
           {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
         </button>

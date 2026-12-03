@@ -1,6 +1,6 @@
 // src/components/Visualizers/DashboardView.jsx
 import React, { useMemo } from 'react';
-import { TrendingUp, Award, Layers, Hash, PieChart as PieIcon } from 'lucide-react';
+import { TrendingUp, Award, Layers, Hash } from 'lucide-react';
 import InteractiveChart from './InteractiveChart';
 import ComparisonTableView from './ComparisonTableView';
 import { DEFAULT_PALETTE } from '../../constants/palettes';
@@ -8,11 +8,13 @@ import { DEFAULT_PALETTE } from '../../constants/palettes';
 export default function DashboardView({
   dataset,
   config,
-  onConfigChange,
   palette = DEFAULT_PALETTE,
   activeFilter,
   onSelectCategory,
-  onCellEdit
+  onCellEdit,
+  svgRef,
+  onAddRow,
+  onDeleteRow
 }) {
   const { columns, columnMetadata, rows } = dataset || { columns: [], columnMetadata: {}, rows: [] };
 
@@ -158,9 +160,9 @@ export default function DashboardView({
               palette={palette}
               activeFilter={activeFilter}
               onSelectCategory={onSelectCategory}
+              svgRef={svgRef}
               customWidth={560}
               customHeight={320}
-              isDashboard={true}
             />
           </div>
         </div>
@@ -185,7 +187,6 @@ export default function DashboardView({
               onSelectCategory={onSelectCategory}
               customWidth={420}
               customHeight={320}
-              isDashboard={true}
             />
           </div>
         </div>
@@ -205,6 +206,8 @@ export default function DashboardView({
               rows: displayRows
             }}
             onCellEdit={onCellEdit}
+            onAddRow={onAddRow}
+            onDeleteRow={onDeleteRow}
             activeFilter={activeFilter}
             onSelectCategory={onSelectCategory}
             isCompact={true}

@@ -15,7 +15,10 @@ import {
   Table,
   CheckCircle,
   HelpCircle,
-  ArrowRight
+  ArrowRight,
+  PanelLeftClose,
+  PanelLeftOpen,
+  X
 } from 'lucide-react';
 
 const ICON_MAP = {
@@ -30,45 +33,213 @@ const ICON_MAP = {
   Sparkles
 };
 
+const ALLOWED_EXTENSIONS = ['.csv', '.tsv', '.txt', '.md', '.json'];
+
+/**
+ * Checks whether a filename has one of the supported plain-text data extensions.
+ * @param {string} fileName - Uploaded or dropped file name.
+ * @returns {boolean} True when extension is allowed.
+ */
+function isSupportedFile(fileName) {
+  const lower = (fileName || '').toLowerCase();
+  return ALLOWED_EXTENSIONS.some((ext) => lower.endsWith(ext));
+}
+
+/**
+ * Left studio sidebar providing raw data ingestion, drag-and-drop file upload,
+ * plain-English visualization recommendations, and data health remediation.
+ */
 export default function SourcePanel({
   rawText,
   onRawTextChange,
   detectedType,
   dataset,
-  recommendations,
+  recommendations = [],
   currentView,
   currentChartType,
   onApplyRecommendation,
   onRemediate,
-  onFileUpload
+  onFileUpload,
+  isCollapsed = false,
+  onToggleCollapse
 }) {
   const [activeTab, setActiveTab] = useState('input'); // 'input', 'health', 'recommendations'
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const fileInputRef = useRef(null);
+  const dragDepthRef = useRef(0);
 
   const missingValues = dataset?.missingValues || [];
   const columnMetadata = dataset?.columnMetadata || {};
   const columns = dataset?.columns || [];
 
+  const processFile = (file) => {
+    if (!file) return;
+    if (!isSupportedFile(file.name)) {
+      setUploadError(
+        `Unsupported file "${file.name}". Please upload a ${ALLOWED_EXTENSIONS.join(', ')} file.`
+      );
+      return;
+    }
+
+    if (file.size === 0) {
+      setUploadError(`File "${file.name}" is empty. Please choose a file with data.`);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const content = event.target?.result;
+      if (typeof content !== 'string' || content.trim().length === 0) {
+        setUploadError(`File "${file.name}" contains no readable text content.`);
+        return;
+      }
+      setUploadError('');
+      setActiveTab('input');
+      onFileUpload(content, file.name);
+    };
+    reader.onerror = () => {
+      setUploadError(`Unable to read "${file.name}". Please try again.`);
+    };
+    reader.readAsText(file);
+  };
+
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
     if (file) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const content = event.target?.result;
-        if (typeof content === 'string') {
-          onFileUpload(content, file.name);
-        }
-      };
-      reader.readAsText(file);
+      processFile(file);
+    }
+    // Reset input value so re-uploading the same file after external edits triggers onChange
+    e.target.value = '';
+  };
+
+  const handleDragEnter = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current += 1;
+    if (!isDragOver) {
+      setIsDragOver(true);
     }
   };
 
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
+      setIsDragOver(false);
+    }
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current = 0;
+    setIsDragOver(false);
+
+    const file = e.dataTransfer?.files?.[0];
+    if (file) {
+      processFile(file);
+    }
+  };
+
+  if (isCollapsed) {
+    return (
+      <aside
+        className={`chartzee-source-panel is-collapsed ${isDragOver ? 'is-drag-over' : ''}`}
+        aria-label="Source Data Panel (Collapsed)"
+        onDragEnter={handleDragEnter}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
+        <div className="panel-collapsed-rail">
+          {onToggleCollapse && (
+            <button
+              type="button"
+              className="btn-panel-toggle"
+              onClick={onToggleCollapse}
+              aria-label="Expand source panel"
+              title="Expand Source Panel"
+            >
+              <PanelLeftOpen size={16} />
+            </button>
+          )}
+          <button
+            type="button"
+            className={`rail-icon-btn ${activeTab === 'input' ? 'is-active' : ''}`}
+            onClick={() => {
+              setActiveTab('input');
+              if (onToggleCollapse) onToggleCollapse();
+            }}
+            aria-label="Open Source Input"
+            title="Source Input"
+          >
+            <FileText size={16} />
+          </button>
+          <button
+            type="button"
+            className={`rail-icon-btn ${activeTab === 'recommendations' ? 'is-active' : ''}`}
+            onClick={() => {
+              setActiveTab('recommendations');
+              if (onToggleCollapse) onToggleCollapse();
+            }}
+            aria-label="Open Suggestions"
+            title="Suggestions"
+          >
+            <Sparkles size={16} />
+          </button>
+          <button
+            type="button"
+            className={`rail-icon-btn ${activeTab === 'health' ? 'is-active' : ''}`}
+            onClick={() => {
+              setActiveTab('health');
+              if (onToggleCollapse) onToggleCollapse();
+            }}
+            aria-label="Open Data Health"
+            title="Data Health"
+          >
+            {missingValues.length > 0 ? <AlertTriangle size={16} /> : <CheckCircle size={16} />}
+          </button>
+        </div>
+      </aside>
+    );
+  }
+
   return (
-    <aside className="chartzee-source-panel">
+    <aside
+      className={`chartzee-source-panel ${isDragOver ? 'is-drag-over' : ''}`}
+      aria-label="Source Data Panel"
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {isDragOver && (
+        <div className="dropzone-overlay" aria-live="polite">
+          <Upload size={28} />
+          <strong>Drop data file to import</strong>
+          <span>Supports .csv, .tsv, .txt, .md, and .json</span>
+        </div>
+      )}
+
       {/* Top Sidebar Tabs */}
-      <div className="source-panel-tabs">
+      <div className="source-panel-tabs" role="tablist" aria-label="Source panel sections">
         <button
           type="button"
+          role="tab"
+          id="source-tab-input"
+          aria-selected={activeTab === 'input'}
+          aria-controls="source-tabpanel-input"
+          aria-label="Source Input"
           className={`source-tab-btn ${activeTab === 'input' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('input')}
         >
@@ -78,6 +249,11 @@ export default function SourcePanel({
 
         <button
           type="button"
+          role="tab"
+          id="source-tab-recommendations"
+          aria-selected={activeTab === 'recommendations'}
+          aria-controls="source-tabpanel-recommendations"
+          aria-label="Visualization Suggestions"
           className={`source-tab-btn ${activeTab === 'recommendations' ? 'is-active' : ''}`}
           onClick={() => setActiveTab('recommendations')}
         >
@@ -90,6 +266,11 @@ export default function SourcePanel({
 
         <button
           type="button"
+          role="tab"
+          id="source-tab-health"
+          aria-selected={activeTab === 'health'}
+          aria-controls="source-tabpanel-health"
+          aria-label="Data Health"
           className={`source-tab-btn ${activeTab === 'health' ? 'is-active' : ''} ${missingValues.length > 0 ? 'has-issues' : ''}`}
           onClick={() => setActiveTab('health')}
         >
@@ -99,11 +280,43 @@ export default function SourcePanel({
             <span className="tab-pill-badge badge-warning">{missingValues.length}</span>
           )}
         </button>
+
+        {onToggleCollapse && (
+          <button
+            type="button"
+            className="btn-panel-toggle btn-panel-toggle-inline"
+            onClick={onToggleCollapse}
+            aria-label="Collapse source panel"
+            title="Collapse Source Panel"
+          >
+            <PanelLeftClose size={15} />
+          </button>
+        )}
       </div>
+
+      {uploadError && (
+        <div className="inline-error-banner" role="alert">
+          <AlertTriangle size={14} />
+          <span>{uploadError}</span>
+          <button
+            type="button"
+            className="btn-dismiss-inline-error"
+            onClick={() => setUploadError('')}
+            aria-label="Dismiss upload error"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
 
       {/* Tab 1: Source Input (Notes, Tables, CSV Upload) */}
       {activeTab === 'input' && (
-        <div className="source-tab-content input-tab-pane">
+        <div
+          id="source-tabpanel-input"
+          role="tabpanel"
+          aria-labelledby="source-tab-input"
+          className="source-tab-content input-tab-pane"
+        >
           <div className="input-toolbar">
             <div className="format-indicator">
               <span className="indicator-label">Detected Format:</span>
@@ -119,18 +332,20 @@ export default function SourcePanel({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".csv,.tsv,.txt,.json"
+                accept=".csv,.tsv,.txt,.md,.json"
                 style={{ display: 'none' }}
                 onChange={handleFileChange}
+                aria-label="Upload data file"
               />
               <button
                 type="button"
                 className="btn-upload-file"
                 onClick={() => fileInputRef.current?.click()}
-                title="Upload CSV or Text File"
+                title="Upload CSV, TSV, Markdown, Text, or JSON File"
+                aria-label="Upload data file"
               >
                 <Upload size={14} />
-                <span>Upload CSV</span>
+                <span>Upload File</span>
               </button>
             </div>
           </div>
@@ -138,6 +353,7 @@ export default function SourcePanel({
           <div className="source-textarea-wrapper">
             <textarea
               className="source-raw-textarea"
+              aria-label="Raw source data input"
               placeholder="Paste notes, ideas outline, CSV tables, or numbers here...
 Example:
 Quarter, Revenue ($M), Profit ($M)
@@ -151,24 +367,34 @@ Or paste a bullet-point outline for a Mind Map:
   - High DPI Canvas
   - Vector Export"
               value={rawText}
-              onChange={(e) => onRawTextChange(e.target.value)}
+              onChange={(e) => {
+                if (uploadError) setUploadError('');
+                onRawTextChange(e.target.value);
+              }}
               spellCheck="false"
             />
           </div>
 
           <div className="input-footer-hint">
             <HelpCircle size={13} />
-            <span>Values are strictly preserved. Numbers, categories, and hierarchical lists are automatically distinguished.</span>
+            <span>
+              Drag &amp; drop a file (.csv, .tsv, .txt, .md, .json) or paste directly. Values are strictly preserved without fabrication.
+            </span>
           </div>
         </div>
       )}
 
       {/* Tab 2: Smart Recommendations with Plain English Explanations */}
       {activeTab === 'recommendations' && (
-        <div className="source-tab-content recommendations-tab-pane">
+        <div
+          id="source-tabpanel-recommendations"
+          role="tabpanel"
+          aria-labelledby="source-tab-recommendations"
+          className="source-tab-content recommendations-tab-pane"
+        >
           <div className="recommendations-header">
             <h4>Recommended Visualizations</h4>
-            <p>Based on your data's dimensions and column types, here are the most effective visual ways to explore it:</p>
+            <p>Based on your data&apos;s dimensions and column types, here are the most effective visual ways to explore it:</p>
           </div>
 
           <div className="recommendations-list">
@@ -201,6 +427,7 @@ Or paste a bullet-point outline for a Mind Map:
                     type="button"
                     className={`btn-apply-rec ${isCurrent ? 'btn-active-view' : ''}`}
                     onClick={() => onApplyRecommendation(rec.view, rec.chartType)}
+                    aria-label={isCurrent ? `${rec.title} is current view` : `Switch to ${rec.title}`}
                   >
                     <span>{isCurrent ? 'Current View' : 'Switch to this View'}</span>
                     {!isCurrent && <ArrowRight size={14} />}
@@ -214,7 +441,12 @@ Or paste a bullet-point outline for a Mind Map:
 
       {/* Tab 3: Data Health & Missing Value Handling */}
       {activeTab === 'health' && (
-        <div className="source-tab-content health-tab-pane">
+        <div
+          id="source-tabpanel-health"
+          role="tabpanel"
+          aria-labelledby="source-tab-health"
+          className="source-tab-content health-tab-pane"
+        >
           {missingValues.length === 0 ? (
             <div className="health-card health-card-clean">
               <CheckCircle size={24} color="#10b981" />
@@ -269,7 +501,7 @@ Or paste a bullet-point outline for a Mind Map:
           <div className="columns-health-section">
             <h5>Column Schema &amp; Types</h5>
             <div className="columns-list">
-              {columns.map(col => {
+              {columns.map((col) => {
                 const meta = columnMetadata[col] || {};
                 return (
                   <div key={col} className="column-stat-row">
