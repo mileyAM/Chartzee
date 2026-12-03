@@ -1,0 +1,201 @@
+/* src/index.css - Chartzee Official Brand Design Tokens */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+:root {
+  --font-heading: 'Space Grotesk', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+
+  /* Official Brand Palette (Brand Board) */
+  --brand-midnight: #071426;
+  --brand-electric-blue: #1260FF;
+  --brand-cyan: #00D9EE;
+  --brand-violet: #843CFF;
+  --brand-lime: #D5F52A;
+  --brand-cloud: #F5F8FC;
+
+  /* Primary Brand Functional Mappings */
+  --brand-primary: var(--brand-electric-blue);
+  --brand-primary-hover: #0d4ed8;
+  --brand-accent: var(--brand-cyan);
+  --brand-secondary: var(--brand-violet);
+  --brand-highlight: var(--brand-lime);
+
+  --brand-gradient: linear-gradient(135deg, #1260FF 0%, #843CFF 100%);
+  --brand-gradient-bars: linear-gradient(180deg, #00D9EE 0%, #1260FF 100%);
+  --brand-gradient-subtle: linear-gradient(135deg, rgba(18, 96, 255, 0.15) 0%, rgba(0, 217, 238, 0.15) 100%);
+
+  /* Dark Theme Tokens (Midnight #071426 Default) */
+  --bg-app: #071426;
+  --bg-header: #0a1b32;
+  --bg-sidebar: #09172c;
+  --bg-canvas: #061120;
+  --bg-card: #0d223f;
+  --bg-card-hover: #132b4d;
+  --bg-input: #081729;
+
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-medium: rgba(0, 217, 238, 0.2);
+  --border-strong: rgba(18, 96, 255, 0.45);
+
+  --text-primary: #FFFFFF;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
+  --text-inverse: #071426;
+
+  /* Semantic Theme Mappings (Dark Mode) */
+  --accent-text: var(--brand-cyan);
+  --accent-icon: var(--brand-cyan);
+  --accent-surface: rgba(0, 217, 238, 0.15);
+  --accent-border: rgba(0, 217, 238, 0.35);
+
+  --badge-lime-text: var(--brand-lime);
+  --badge-lime-bg: rgba(213, 245, 42, 0.15);
+  --badge-lime-border: rgba(213, 245, 42, 0.35);
+
+  --tab-active-text: var(--brand-cyan);
+  --tab-active-bg: rgba(18, 96, 255, 0.18);
+  --tab-active-border: var(--brand-electric-blue);
+
+  --btn-primary-bg: var(--brand-electric-blue);
+  --btn-primary-hover: #0D4ED8;
+  --btn-primary-text: #FFFFFF;
+
+  --shadow-sm: 0 1px 3px 0 rgba(7, 20, 38, 0.4);
+  --shadow-md: 0 4px 12px -2px rgba(7, 20, 38, 0.6);
+  --shadow-lg: 0 12px 24px -4px rgba(7, 20, 38, 0.7);
+  --shadow-glow: 0 0 20px rgba(18, 96, 255, 0.35);
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
+
+  --header-height: 58px;
+}
+
+[data-theme='light'] {
+  --bg-app: #F5F8FC;
+  --bg-header: #FFFFFF;
+  --bg-sidebar: #FFFFFF;
+  --bg-canvas: #EEF3F9;
+  --bg-card: #FFFFFF;
+  --bg-card-hover: #F1F6FC;
+  --bg-input: #FFFFFF;
+
+  /* Strengthened structural borders in light mode (>= 3:1 interface contrast) */
+  --border-subtle: #D8E2EE;
+  --border-medium: #BACAD9;
+  --border-strong: #1260FF;
+
+  /* High-contrast text tokens (>= 4.5:1 for normal text) */
+  --text-primary: #071426;  /* 17.8:1 contrast */
+  --text-secondary: #1E293B; /* 12.2:1 contrast */
+  --text-muted: #475569;    /* 5.25:1 against #FFF, 4.85:1 against #F5F8FC */
+  --text-inverse: #FFFFFF;
+
+  /* Functional icons & accent text: deep ocean blue / dark teal (>= 4.5:1) */
+  --accent-text: #026AA2;   /* 4.8:1 against white */
+  --accent-icon: #026AA2;
+  --accent-surface: #E0F2FE;
+  --accent-border: #7DD3FC;
+
+  /* Badges: Dark green text on subtle lime background (8.8:1 contrast) */
+  --badge-lime-text: #14532D;   /* Forest dark green */
+  --badge-lime-bg: #ECFCCB;     /* Subtle lime background */
+  --badge-lime-border: #A3E635; /* Clear lime border */
+
+  /* Selected tabs: dark-blue text, pale-blue background, clear blue border/underline */
+  --tab-active-text: #0F2B5C;   /* Deep navy blue, 11.4:1 contrast */
+  --tab-active-bg: #E0ECFF;     /* Pale electric blue */
+  --tab-active-border: #1260FF; /* Clear electric-blue border */
+
+  /* Solid electric-blue primary buttons with crisp white text (5.06:1 contrast) */
+  --btn-primary-bg: #1260FF;
+  --btn-primary-hover: #0D4ED8;
+  --btn-primary-text: #FFFFFF;
+
+  --shadow-sm: 0 1px 3px 0 rgba(7, 20, 38, 0.08);
+  --shadow-md: 0 4px 12px -2px rgba(7, 20, 38, 0.10);
+  --shadow-lg: 0 12px 24px -4px rgba(7, 20, 38, 0.14);
+  --shadow-glow: 0 0 20px rgba(18, 96, 255, 0.18);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #root {
+  width: 100%;
+  height: 100%;
+  font-family: var(--font-sans);
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Headings use Space Grotesk */
+h1, h2, h3, h4, h5, h6, .font-heading {
+  font-family: var(--font-heading);
+  letter-spacing: -0.3px;
+}
+
+/* Custom Sleek Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-medium);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* Base button and input resets */
+button {
+  font-family: inherit;
+  border: none;
+  background: none;
+  cursor: pointer;
+  outline: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: all 0.15s ease;
+}
+
+input, textarea, select {
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--text-primary);
+  background: var(--bg-input);
+  border: 1px solid var(--border-medium);
+  border-radius: var(--radius-sm);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+input:focus, textarea:focus, select:focus {
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 2px rgba(18, 96, 255, 0.2);
+}
+
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+button:disabled, input:disabled, select:disabled, textarea:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
